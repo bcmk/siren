@@ -374,7 +374,7 @@
   `schema_snapshot_test.go` stays untagged,
   as it alone catches a schema snapshot stale in a way no query notices, such as a missing index.
 - The bot owns its tables, and the logins that run migrations do not,
-  so the migrator config gives every bot the role to create them as, and requires it
+  so `admin.json` gives every bot the role to create them as, and requires it
 - `ApplyMigrations`, which plain `cmd/migrator` and bot startup call,
   starts a database with no table in `public` from `internal/db/schema_snapshot.sql`,
   which equals all the migrations combined.

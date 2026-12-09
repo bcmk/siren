@@ -8,14 +8,15 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/bcmk/siren/v7/internal/adminconfig"
 	"github.com/bcmk/siren/v7/internal/db"
 	"github.com/bcmk/siren/v7/lib/cmdlib"
 )
 
 func main() {
 	prebuild := pflag.Bool("prebuild", false, "apply the next prebuild migrations instead, with the bot running")
-	cfgPath := pflag.String("config", "", "path to migrator.json (overrides the default search)")
-	botCfgPath := pflag.String("bot-config", "", "read the database from this bot config instead of migrator.json")
+	cfgPath := pflag.String("config", "", "path to admin.json (overrides the default search)")
+	botCfgPath := pflag.String("bot-config", "", "read the database from this bot config instead of admin.json")
 	workMem := pflag.String("work-mem", "", "sort and index-build memory for a prebuild migration, e.g. 128MB")
 	sets := pflag.StringArray(
 		"set",
@@ -26,7 +27,7 @@ func main() {
 			os.Stderr,
 			"usage: %s [options] <bot>\n"+
 				"       %s [options] --bot-config <path>\n\n"+
-				"The first form reads the bot's database and owning role from migrator.json in\n"+
+				"The first form reads the bot's database and owning role from admin.json in\n"+
 				"%s.\n"+
 				"Override the path with --config.\n"+
 				"The second reads the database from a bot config and needs no role.\n\n",
@@ -54,9 +55,9 @@ func main() {
 			pflag.Usage()
 			os.Exit(2)
 		}
-		cfg, err := readConfig(*cfgPath)
+		cfg, err := adminconfig.Read(*cfgPath)
 		cmdlib.CheckErr(err)
-		bot, err := cfg.bot(pflag.Arg(0))
+		bot, err := cfg.Bot(pflag.Arg(0))
 		cmdlib.CheckErr(err)
 		if *workMem == "" {
 			*workMem = cfg.WorkMem
