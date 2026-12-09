@@ -1207,34 +1207,26 @@ func TestStreamerReads(t *testing.T) {
 
 	// The confirmed status differs from the unconfirmed one, which alone decides these reads
 	a := Streamer{
-		Nickname:                 "a",
-		ConfirmedStatus:          cmdlib.StatusOffline,
-		UnconfirmedStatus:        cmdlib.StatusOnline,
-		UnconfirmedTimestamp:     400,
-		PrevUnconfirmedStatus:    cmdlib.StatusUnknown,
-		PrevUnconfirmedTimestamp: 300,
+		Nickname:             "a",
+		ConfirmedStatus:      cmdlib.StatusOffline,
+		UnconfirmedStatus:    cmdlib.StatusOnline,
+		UnconfirmedTimestamp: 400,
 	}
 	b := Streamer{
-		Nickname:                 "b",
-		ConfirmedStatus:          cmdlib.StatusOnline,
-		UnconfirmedStatus:        cmdlib.StatusOffline,
-		UnconfirmedTimestamp:     600,
-		PrevUnconfirmedStatus:    cmdlib.StatusUnknown,
-		PrevUnconfirmedTimestamp: 500,
+		Nickname:          "b",
+		ConfirmedStatus:   cmdlib.StatusOnline,
+		UnconfirmedStatus: cmdlib.StatusOffline,
 	}
 	c := Streamer{
-		Nickname:                 "c",
-		ConfirmedStatus:          cmdlib.StatusOnline,
-		UnconfirmedStatus:        cmdlib.StatusUnknown,
-		UnconfirmedTimestamp:     800,
-		PrevUnconfirmedStatus:    cmdlib.StatusOnline,
-		PrevUnconfirmedTimestamp: 700,
+		Nickname:              "c",
+		ConfirmedStatus:       cmdlib.StatusOnline,
+		UnconfirmedStatus:     cmdlib.StatusUnknown,
+		UnconfirmedTimestamp:  800,
+		PrevUnconfirmedStatus: cmdlib.StatusOnline,
 	}
-	a.ID = insertStreamerRow(db.Database, a)
-	b.ID = insertStreamerRow(db.Database, b)
-	c.ID = insertStreamerRow(db.Database, c)
-	db.SetPoll("b", true)
-	db.SetPoll("a", true)
+	insertStreamerRow(db.Database, a)
+	insertStreamerRow(db.Database, b)
+	insertStreamerRow(db.Database, c)
 
 	tests := []struct {
 		name string
@@ -1243,7 +1235,6 @@ func TestStreamerReads(t *testing.T) {
 	}{
 		{"OnlineStreamers", db.OnlineStreamers(), map[string]bool{"a": true}},
 		{"KnownStreamers", db.KnownStreamers(), map[string]bool{"a": true, "b": true}},
-		{"PolledStreamersWithStatus", db.PolledStreamersWithStatus(), []Streamer{a, b}},
 		{
 			"UnconfirmedStatusesForStreamers",
 			db.UnconfirmedStatusesForStreamers([]string{"a", "c", "absent"}),

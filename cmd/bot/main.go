@@ -2464,73 +2464,6 @@ func (w *worker) blacklist(endpoint string, arguments string) {
 	w.replyToOwner(endpoint, "OK")
 }
 
-// seq numbers the first chunk, so a listing that follows another reply
-// continues its numbering.
-func (w *worker) sendPolledList(endpoint string, now int, seq int) {
-	polled := w.db.PolledStreamersWithStatus()
-	if len(polled) == 0 {
-		w.replyToOwnerNth(endpoint, seq, cmdlib.ParseRaw, "no polled streamers")
-		return
-	}
-	// An owner listing goes to a private chat, which cannot set affiliate params.
-	link := w.streamerLinker(nil)
-	chunks := chunkStreamers(polled, 50)
-	for i, chunk := range chunks {
-		var online, offline []streamerListEntry
-		for _, s := range chunk {
-			entry := streamerListEntry{
-				Link:     link(s.Nickname),
-				TimeDiff: w.streamerTimeDiff(s, now),
-			}
-			switch s.UnconfirmedStatus {
-			case cmdlib.StatusOnline:
-				online = append(online, entry)
-			default:
-				offline = append(offline, entry)
-			}
-		}
-		w.sendTr(
-			db.PriorityHigh, endpoint, w.ownerUserID, false, w.tr[endpoint].List,
-			tplData{"online": online, "offline": offline}, replyNth("", seq+i))
-	}
-}
-
-func (w *worker) poll(endpoint string, arguments string) {
-	caps := w.checker.Capabilities()
-	if caps.UsesFixedListOnline() || !caps.SupportsQueryStreamer {
-		w.replyToOwner(endpoint, "checker does not support per-streamer polling")
-		return
-	}
-	parts := strings.Fields(arguments)
-	if len(parts) != 2 {
-		w.replyToOwner(endpoint, "expecting <streamer> <on|off>")
-		if len(parts) == 0 {
-			w.sendPolledList(endpoint, int(time.Now().Unix()), 1)
-		}
-		return
-	}
-	nickname := w.checker.NicknamePreprocessing(parts[0])
-	if !w.checker.NicknameRegexp().MatchString(nickname) {
-		w.replyToOwner(endpoint, "invalid nickname")
-		return
-	}
-	var on bool
-	switch parts[1] {
-	case "on":
-		on = true
-	case "off":
-		on = false
-	default:
-		w.replyToOwner(endpoint, "second argument must be on or off")
-		return
-	}
-	if !w.db.SetPoll(nickname, on) {
-		w.replyToOwner(endpoint, "no such streamer")
-		return
-	}
-	w.replyToOwner(endpoint, "OK")
-}
-
 // webAppBase is where an endpoint's pages are served from.
 // checkConfig holds webhook_domain to a bare host, which is what makes this a plain join:
 // a scheme written into the config would land a second one here.
@@ -3198,7 +3131,6 @@ var ownerCommands = map[string]func(w *worker, endpoint, arguments string){
 	"broadcast":    (*worker).broadcast,
 	"direct":       (*worker).direct,
 	"blacklist":    (*worker).blacklist,
-	"poll":         (*worker).poll,
 	"set_max_subs": (*worker).setMaxSubs,
 }
 

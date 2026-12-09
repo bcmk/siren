@@ -60,7 +60,6 @@ type database interface {
 	MigrateChat(fromID, toID int64) *db.ChatMigration
 	NewNotifications() []db.Notification
 	OnlineStreamers() map[string]bool
-	PolledStreamersWithStatus() []db.Streamer
 	ProfilePhotoUploaded(endpoint string, hash string) bool
 	QueryDurations() map[string]db.QueryDurationsData
 	ReferralIDExists(endpoint string, referralID string) bool
@@ -78,7 +77,6 @@ type database interface {
 	SetLimit(endpoint string, userID db.UserID, maxSubs int) (found bool)
 	SetMemberSubscriptions(endpoint string, userID db.UserID, memberSubscriptions bool)
 	SetOfflineNotifications(endpoint string, userID db.UserID, offlineNotifications bool)
-	SetPoll(nickname string, on bool) bool
 	SetProfilePhotoHash(endpoint string, hash string)
 	SetReferralID(endpoint string, userID db.UserID, referralID string)
 	SetShowImages(endpoint string, userID db.UserID, showImages bool)

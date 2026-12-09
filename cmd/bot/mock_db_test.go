@@ -52,7 +52,6 @@ type mockChat struct {
 
 type mockStreamer struct {
 	db.Streamer
-	poll       bool
 	hideImages bool
 }
 
@@ -771,18 +770,6 @@ func (m *mockDB) OnlineStreamers() map[string]bool {
 	return online
 }
 
-func (m *mockDB) PolledStreamersWithStatus() []db.Streamer {
-	m.checkGID()
-	var out []db.Streamer
-	for _, s := range m.streamers {
-		if s.poll {
-			out = append(out, s.Streamer)
-		}
-	}
-	slices.SortFunc(out, func(a, b db.Streamer) int { return strings.Compare(a.Nickname, b.Nickname) })
-	return out
-}
-
 // QueryDurations returns fixed statistics: the mock measures nothing
 func (m *mockDB) QueryDurations() map[string]db.QueryDurationsData {
 	return map[string]db.QueryDurationsData{
@@ -861,12 +848,6 @@ func (m *mockDB) SetMemberSubscriptions(endpoint string, userID db.UserID, membe
 
 func (m *mockDB) SetOfflineNotifications(endpoint string, userID db.UserID, offlineNotifications bool) {
 	m.updateChat(endpoint, userID, func(c *db.Chat) { c.OfflineNotifications = offlineNotifications })
-}
-
-func (m *mockDB) SetPoll(nickname string, on bool) bool {
-	m.checkGID()
-	m.streamerByNickname(nickname).poll = on
-	return true
 }
 
 func (m *mockDB) SetReferralID(endpoint string, userID db.UserID, referralID string) {
@@ -954,14 +935,9 @@ func (m *mockDB) streamerRowsForUser(endpoint string, userID db.UserID) (streame
 	return
 }
 
-func (m *mockDB) StreamersToPoll() (nicknames []string) {
+func (m *mockDB) StreamersToPoll() []string {
 	m.checkGID()
-	for _, s := range m.streamers {
-		if s.poll {
-			nicknames = append(nicknames, s.Nickname)
-		}
-	}
-	return
+	return nil
 }
 
 func (m *mockDB) SubscribedOrPending(endpoint string, userID db.UserID, nickname string) bool {

@@ -366,6 +366,9 @@ func TestPerformanceStatReply(t *testing.T) {
 			var got []string
 			for q := w.nextOutgoing(); q != nil; q = w.nextOutgoing() {
 				text, _ := queuedText(t, q.message)
+				if q.tag.replySeq != len(got) {
+					t.Errorf("message %d is numbered %d", len(got), q.tag.replySeq)
+				}
 				got = append(got, text)
 			}
 			if !slices.Equal(got, tt.want) {
@@ -1235,33 +1238,6 @@ func TestPendingAddNumbersItsWholeAnswer(t *testing.T) {
 	}
 }
 
-// The owner listing chunks like the user-facing one,
-// so its messages are numbered too, from wherever the caller left off.
-func TestPolledListNumbersItsChunks(t *testing.T) {
-	t.Parallel()
-	w := newTestWorker()
-	w.initCache()
-	w.ownerUserID = w.db.EnsureUserAndChat("test", 99)
-
-	// Chunks are 50 streamers, so 60 fills two of them.
-	for i := range 60 {
-		nickname := fmt.Sprintf("polled_%02d", i)
-		w.mockDB.insertStreamer(db.Streamer{Nickname: nickname})
-		w.db.SetPoll(nickname, true)
-	}
-
-	w.sendPolledList("test", 100, 0)
-	if got := drainSeqsToLog(t, w); !slices.Equal(got, []int{0, 1}) {
-		t.Errorf("the chunks were not numbered, got %v", got)
-	}
-
-	// Behind a usage line, the listing continues that answer's numbering.
-	w.sendPolledList("test", 100, 1)
-	if got := drainSeqsToLog(t, w); !slices.Equal(got, []int{1, 2}) {
-		t.Errorf("the listing restarted instead of continuing, got %v", got)
-	}
-}
-
 // Adding a known streamer at the subscription limit answers three times:
 // the confirmation, the streamer's status, then the usage warning.
 func TestAddedStreamerNumbersItsWholeAnswer(t *testing.T) {
@@ -1294,20 +1270,6 @@ func TestAddedStreamerNumbersItsWholeAnswer(t *testing.T) {
 	w.enqueueNotifications(nots)
 	if got := drainSeqsToLog(t, w); !slices.Equal(got, []int{1}) {
 		t.Errorf("the status did not sit between the two, got %v", got)
-	}
-}
-
-// An empty listing is still a reply in its answer,
-// so it takes the number the caller gives it rather than restarting.
-func TestEmptyPolledListKeepsItsNumber(t *testing.T) {
-	t.Parallel()
-	w := newTestWorker()
-	w.initCache()
-	w.ownerUserID = w.db.EnsureUserAndChat("test", 99)
-
-	w.sendPolledList("test", 100, 1)
-	if got := drainSeqsToLog(t, w); !slices.Equal(got, []int{1}) {
-		t.Errorf("the empty listing restarted the numbering, got %v", got)
 	}
 }
 
