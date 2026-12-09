@@ -23,7 +23,7 @@ type Bot struct {
 // Config is admin.json.
 type Config struct {
 	WorkMem string `mapstructure:"work_mem"`
-	// Settings are name=value pairs as --set takes them:
+	// Settings are name=value pairs as the migrator's --set takes them:
 	// viper would split a map key like siren.chunk_pause
 	Settings []string       `mapstructure:"settings"`
 	Bots     map[string]Bot `mapstructure:"bots"`
@@ -61,8 +61,7 @@ func (c Config) Bot(name string) (Bot, error) {
 	if bot.DSN == "" {
 		return bot, fmt.Errorf("configure a dsn for bot %q", name)
 	}
-	// The bot owns its tables and the login running this does not,
-	// so without a role the objects it creates come out owned by the wrong one.
+	// The bot owns its tables and the login does not, so the tools switch to the bot's role.
 	if bot.Role == "" {
 		return bot, fmt.Errorf("configure a role for bot %q", name)
 	}

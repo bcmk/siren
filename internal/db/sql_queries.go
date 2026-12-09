@@ -32,7 +32,8 @@ func (d *Database) NewNotifications() []Notification {
 			n.id, c.endpoint, u.id, n.streamer_id, s.nickname, n.status,
 			n.time_diff, n.image_url, n.profile_image_url, n.missing_image, n.viewers, n.show_kind, n.social,
 			n.priority, n.sound, n.kind, coalesce(n.command, ''), n.reply_seq, n.fields_hint,
-			n.subject, c.silent_messages, u.tg_chat_id, u.chat_type, c.affiliate_params, c.reports
+			n.subject, c.silent_messages, u.tg_chat_id, u.chat_type, c.affiliate_params, c.reports,
+			s.hide_images
 		from notification_queue n
 		-- A plain join lets the planner read all of chats and merge join it.
 		-- The lateral with offset 0 keeps each id a primary key lookup.
@@ -74,6 +75,7 @@ func (d *Database) NewNotifications() []Notification {
 			&iter.ChatType,
 			&iter.AffiliateParams,
 			&iter.Reports,
+			&iter.HideImages,
 		},
 		func() { nots = append(nots, iter) },
 	)
@@ -1073,9 +1075,8 @@ func (d *Database) PolledStreamersWithStatus() []Streamer {
 	return out
 }
 
-// IncrementPollErrors bumps poll_error_count for the given nicknames.
-// Used by the bot to surface streamers whose polled checks fail
-// repeatedly so admins can spot typos or sites that block them.
+// IncrementPollErrors bumps poll_error_count for the given nicknames,
+// so the owner can spot streamers whose polled checks keep failing.
 func (d *Database) IncrementPollErrors(nicknames []string) {
 	d.MustExec(`
 		update streamers set poll_error_count = poll_error_count + 1 where nickname = any($1)
@@ -1083,26 +1084,33 @@ func (d *Database) IncrementPollErrors(nicknames []string) {
 		nicknames)
 }
 
-// SetPoll toggles the poll flag, upserting the streamer when on=true.
-// Disabling a missing streamer returns false so admins catch typos.
+// SetPoll sets the poll flag, and returns false if there is no such streamer.
 func (d *Database) SetPoll(nickname string, on bool) bool {
-	if !on {
-		return d.MustExec(`
-			update streamers set poll = false where nickname = $1
-			/*name='set_poll_off'*/`,
-			nickname) > 0
-	}
-	d.MustExec(`
-		with new_streamer as (
-			insert into streamers (nickname, poll) values ($1, true)
-			on conflict(nickname) do update set poll = true
-			returning (xmax = 0) as is_new
-		)
-		insert into nicknames (nickname)
-		select $1 from new_streamer where is_new
-		/*name='set_poll_on'*/`,
-		nickname)
-	return true
+	return d.MustExec(`
+		update streamers set poll = $2 where nickname = $1
+		/*name='set_poll'*/`,
+		nickname, on) > 0
+}
+
+// StreamersWithImagesOff returns nicknames of the streamers whose images the bot does not send.
+func (d *Database) StreamersWithImagesOff() []string {
+	var streamers []string
+	var nickname string
+	d.MustQuery(`
+		select nickname from streamers where hide_images
+		/*name='streamers_with_images_off'*/`,
+		nil,
+		ScanTo{&nickname},
+		func() { streamers = append(streamers, nickname) })
+	return streamers
+}
+
+// SetHideImages sets the hide_images flag, and returns false if there is no such streamer.
+func (d *Database) SetHideImages(nickname string, hide bool) bool {
+	return d.MustExec(`
+		update streamers set hide_images = $2 where nickname = $1
+		/*name='set_hide_images'*/`,
+		nickname, hide) > 0
 }
 
 // SubscribedStreamers returns all subscribed streamers

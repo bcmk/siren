@@ -156,6 +156,14 @@ Feature: Image sending
         | whose id expired after it was queued                                               |
         | that reached a full download step with no bytes from the last minute               |
 
+  Rule: The owner can turn a streamer's images off with siren-set
+
+    Scenario: A streamer's images are off
+      Given `siren-set <site> images <nickname> off` turned a streamer's images off
+      When the streamer goes online
+      Then the alert goes as text, without the image-unavailable text
+      And so does a /pics answer about them
+
   Rule: A refused file id falls back
 
     Scenario: Telegram refuses a file id

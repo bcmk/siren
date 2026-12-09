@@ -204,6 +204,7 @@ CREATE TABLE public.streamers (
     id integer NOT NULL,
     poll boolean DEFAULT false NOT NULL,
     poll_error_count integer DEFAULT 0 NOT NULL,
+    hide_images boolean DEFAULT false NOT NULL,
     CONSTRAINT chk_streamers_confirmed_status CHECK ((confirmed_status = ANY (ARRAY[0, 1, 2]))),
     CONSTRAINT chk_streamers_nickname_not_empty CHECK ((nickname <> ''::text)),
     CONSTRAINT chk_streamers_prev_unconfirmed_status CHECK ((prev_unconfirmed_status = ANY (ARRAY[0, 1, 2]))),
@@ -497,6 +498,7 @@ INSERT INTO public.schema_migrations VALUES ('chats_7', 0);
 INSERT INTO public.schema_migrations VALUES ('rename_follower_to_referee', 0);
 INSERT INTO public.schema_migrations VALUES ('drop_referred_users', 0);
 INSERT INTO public.schema_migrations VALUES ('drop_fuzzystrmatch', 0);
+INSERT INTO public.schema_migrations VALUES ('streamers_hide_images', 0);
 
 SELECT pg_catalog.setval('public.chats_id_seq', 1, false);
 

@@ -824,7 +824,7 @@ func (w *worker) enqueueNotifications(nots []db.Notification) {
 	for _, p := range plans {
 		var img *image
 		switch {
-		case !w.cfg.ShowImages:
+		case !w.cfg.ShowImages || p.HideImages:
 		case p.ImageURL != "":
 			urls := imageURLs{p.ImageURL, p.ProfileImageURL}
 			img = images[urls]

@@ -505,7 +505,8 @@ func TestDeferredSendableTakesAnImage(t *testing.T) {
 	}
 }
 
-// An online notification queues a photo of its image, with the profile image as its fallback,
+// With images on, an online notification queues a photo of its image,
+// with the profile image as its fallback,
 // of the profile image alone where its site reported no image, or else of the placeholder.
 func TestNotificationQueuesImageURL(t *testing.T) {
 	t.Parallel()
@@ -515,15 +516,18 @@ func TestNotificationQueuesImageURL(t *testing.T) {
 	tests := []struct {
 		name        string
 		showImages  bool
+		hideImages  bool
 		url         string
 		profile     string
 		wantImage   string
 		wantProfile string
 	}{
-		{"with images on it is a photo", true, url, profile, url, profile},
-		{"with images off it is text", false, url, profile, "", ""},
-		{"with only a profile image reported it shows that", true, "", profile, profile, ""},
-		{"with no image reported it shows the placeholder", true, "", "", "image-unavailable.en.png", ""},
+		{"with images on it is a photo", true, false, url, profile, url, profile},
+		{"with images off it is text", false, false, url, profile, "", ""},
+		{"with only a profile image reported it shows that", true, false, "", profile, profile, ""},
+		{"with no image reported it shows the placeholder", true, false, "", "", "image-unavailable.en.png", ""},
+		{"with the streamer's images off it is text", true, true, url, profile, "", ""},
+		{"with the streamer's images off and no image reported it is text", true, true, "", "", "", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -536,10 +540,12 @@ func TestNotificationQueuesImageURL(t *testing.T) {
 			tr := testTranslations
 			tr.ImageUnavailable = &cmdlib.Translation{Image: "image-unavailable.en.png", ImageBytes: []byte("placeholder")}
 			w.tr["test"] = &tr
-			w.mockDB.insertStreamer(db.Streamer{Nickname: nickname, UnconfirmedStatus: cmdlib.StatusOnline})
+			streamer := w.mockDB.insertStreamer(db.Streamer{Nickname: nickname, UnconfirmedStatus: cmdlib.StatusOnline})
 			w.unconfirmedOnlineStreamers[nickname] = cmdlib.StreamerInfo{ImageURL: tc.url, ProfileImageURL: tc.profile}
 			insertSubscription(w.mockDB, "test", 1, nickname)
 			w.listOnlineStreamers(testMessage(w, 1, "pics", 100))
+			// The images are turned off while the notification waits in notification_queue
+			streamer.hideImages = tc.hideImages
 			w.enqueueNotifications(w.db.NewNotifications())
 			completeDownloads(w)
 			q := w.sendQueue.pop()

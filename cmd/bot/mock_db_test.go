@@ -52,7 +52,8 @@ type mockChat struct {
 
 type mockStreamer struct {
 	db.Streamer
-	poll bool
+	poll       bool
+	hideImages bool
 }
 
 type mockSubscription struct {
@@ -753,6 +754,7 @@ func (m *mockDB) NewNotifications() []db.Notification {
 		not.ChatType = clonePtr(u.ChatType)
 		not.AffiliateParams = maps.Clone(c.AffiliateParams)
 		not.Reports = c.reports
+		not.HideImages = s.hideImages
 		nots = append(nots, not)
 	}
 	return nots

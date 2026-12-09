@@ -214,8 +214,7 @@ func (d *Database) MustQuery(queryString string, args QueryParams, record ScanTo
 	query.Close()
 }
 
-// SetRole switches the role for this connection, so anything created belongs to it.
-// The bot owns its tables, and a migration run under someone else's login would not.
+// SetRole switches the connection to the role that owns the bot's tables.
 func (d *Database) SetRole(role string) {
 	d.MustExec("set role " + pgx.Identifier{role}.Sanitize())
 }

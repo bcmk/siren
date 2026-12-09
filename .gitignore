@@ -10,6 +10,7 @@ cmd/migrator/migrator
 cmd/compactor/compactor
 cmd/schema-dump/schema-dump
 cmd/siren-check/siren-check
+cmd/siren-set/siren-set
 cmd/adapter-mfc/adapter-mfc
 cmd/siren-online-list/siren-online-list
 cmd/twitch-specific-streams/twitch-specific-streams

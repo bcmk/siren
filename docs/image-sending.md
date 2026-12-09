@@ -48,6 +48,7 @@ A photo is `photoParams` in `cmd/bot/base_chattable.go`.
    An online alert or a `/pics` answer whose site reported neither shows the placeholder.
    So does a `/pics` answer before the checker's first report after a start,
    as the bot starts with no image URLs.
+   An alert or a `/pics` answer about a streamer whose images `siren-set` turned off goes as text.
 2. A notification enters the send queue only once its image downloads,
    when its photo shows an image from a site that the bot has cached no file id for.
    - Until then it holds back its user's notifications behind it on that bot, in order,
