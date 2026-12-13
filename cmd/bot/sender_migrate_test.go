@@ -6,8 +6,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/bcmk/siren/v7/internal/botconfig"
-	"github.com/bcmk/siren/v7/internal/db"
+	"github.com/bcmk/siren/v8/internal/botconfig"
+	"github.com/bcmk/siren/v8/internal/db"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )

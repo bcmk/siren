@@ -1,4 +1,4 @@
-module github.com/bcmk/siren/v7
+module github.com/bcmk/siren/v8
 
 require (
 	github.com/coder/websocket v1.8.14

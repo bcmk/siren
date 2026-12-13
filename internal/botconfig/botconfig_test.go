@@ -3,7 +3,7 @@ package botconfig
 import (
 	"testing"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 func TestValidateSubsTiers(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
-	"github.com/bcmk/siren/v7/internal/botconfig"
+	"github.com/bcmk/siren/v8/internal/botconfig"
 )
 
 func TestRejectForRedeliveryWhileMigrating(t *testing.T) {

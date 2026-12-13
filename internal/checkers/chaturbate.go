@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // ChaturbateCheckerConfig is the per-site config for Chaturbate.

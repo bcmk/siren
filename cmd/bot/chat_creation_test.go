@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/bcmk/siren/v7/internal/botconfig"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/botconfig"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )

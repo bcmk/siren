@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/bcmk/siren/v7/internal/db"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/db"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 func TestStreamerDuration(t *testing.T) {

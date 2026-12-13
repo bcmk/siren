@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bcmk/siren/v7/internal/botconfig"
-	"github.com/bcmk/siren/v7/internal/db"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/botconfig"
+	"github.com/bcmk/siren/v8/internal/db"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // testBotLinkPeriod is bot_link_period under test, the same twelve the config defaults to.

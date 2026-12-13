@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // An online model's profile image is the preview the models endpoint lists for them alone,

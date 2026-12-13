@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // readBotDSN reads the database connection string from a bot config, ignoring the rest,

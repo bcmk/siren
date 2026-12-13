@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bcmk/siren/v7/internal/checkers"
-	"github.com/bcmk/siren/v7/internal/db"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/checkers"
+	"github.com/bcmk/siren/v8/internal/db"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // TestFailedAddOffersSearch holds the find-and-add button to the chats a web app opens in,

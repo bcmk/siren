@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/bcmk/siren/v7/internal/checkers"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/checkers"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 var verbose = flag.Bool("v", false, "verbose output")

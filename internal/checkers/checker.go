@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // BaseCheckerConfig holds the HTTP/network settings every per-site

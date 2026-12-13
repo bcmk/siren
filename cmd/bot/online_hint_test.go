@@ -8,8 +8,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/bcmk/siren/v7/internal/db"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/db"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 var htmlTags = regexp.MustCompile(`<[^>]*>`)

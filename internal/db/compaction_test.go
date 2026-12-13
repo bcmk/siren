@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 type compactionInsert struct {

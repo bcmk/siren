@@ -7,8 +7,8 @@ import (
 	"testing"
 	texttemplate "text/template"
 
-	"github.com/bcmk/siren/v7/internal/botconfig"
-	"github.com/bcmk/siren/v7/internal/checkers"
+	"github.com/bcmk/siren/v8/internal/botconfig"
+	"github.com/bcmk/siren/v8/internal/checkers"
 )
 
 func TestStreamerLink(t *testing.T) {

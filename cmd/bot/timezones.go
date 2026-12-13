@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 // tzdata holds upstream data verbatim; scripts/update-timezones refreshes it.

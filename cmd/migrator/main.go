@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/bcmk/siren/v7/internal/adminconfig"
-	"github.com/bcmk/siren/v7/internal/db"
-	"github.com/bcmk/siren/v7/lib/cmdlib"
+	"github.com/bcmk/siren/v8/internal/adminconfig"
+	"github.com/bcmk/siren/v8/internal/db"
+	"github.com/bcmk/siren/v8/lib/cmdlib"
 )
 
 func main() {
