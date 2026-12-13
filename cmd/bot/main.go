@@ -296,7 +296,9 @@ func newWorker(cfg *botconfig.Config, checker checkers.Checker) *worker {
 			string(p.BotToken),
 			bot.WithHTTPClient(0, telegramClient),
 			bot.WithDefaultHandler(handler),
-			bot.WithUpdatesChannelCap(incomingBufferSize))
+			bot.WithUpdatesChannelCap(incomingBufferSize),
+			// Leaves getMe to initBotNames, which needs the bot names
+			bot.WithSkipGetMe())
 		checkErr(err)
 		bots[n] = b
 	}
