@@ -56,8 +56,16 @@ type flirt4FreeOnlineResponse struct {
 	Trans map[int]flirt4FreeOnlineModel
 }
 
-// QueryStreamer checks Flirt4Free model status
-func (c *Flirt4FreeChecker) QueryStreamer(modelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each model's status
+func (c *Flirt4FreeChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks Flirt4Free model status
+func (c *Flirt4FreeChecker) queryStreamer(modelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	resp := c.DoGetRequest(fmt.Sprintf("https://ws.vs3.com/rooms/check-model-status.php?model_name=%s", modelID), c.Cfg.Headers)
 	if resp == nil {
 		return cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusUnknown}, nil
@@ -192,8 +200,8 @@ func (*Flirt4FreeChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          true,
 		SupportsQueryFixedListOnlineStreamers: false,
 		SupportsQueryFixedListStatuses:        false,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 		SupportsCLI:                           true,
 	}
 }

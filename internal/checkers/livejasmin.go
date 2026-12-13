@@ -83,8 +83,16 @@ type liveJasminResponse struct {
 	} `json:"data"`
 }
 
-// QueryStreamer checks LiveJasmin model status
-func (c *LiveJasminChecker) QueryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each model's status
+func (c *LiveJasminChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks LiveJasmin model status
+func (c *LiveJasminChecker) queryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	psID := string(c.Cfg.PsID)
 	accessKey := string(c.Cfg.AccessKey)
 	url := fmt.Sprintf("https://pt.potawe.com/api/model/status?performerId=%s&psId=%s&accessKey=%s&legacyRedirect=1", modelID, psID, accessKey)
@@ -218,8 +226,8 @@ func (*LiveJasminChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          true,
 		SupportsQueryFixedListOnlineStreamers: false,
 		SupportsQueryFixedListStatuses:        false,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 		SupportsCLI:                           true,
 		SupportsSubject:                       true,
 	}

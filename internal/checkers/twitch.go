@@ -66,8 +66,16 @@ func (c *TwitchChecker) NicknameRegexp() *regexp.Regexp {
 	return TwitchChannelIDRegexp
 }
 
-// QueryStreamer checks Twitch channel status
-func (c *TwitchChecker) QueryStreamer(channelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each channel's status
+func (c *TwitchChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks Twitch channel status
+func (c *TwitchChecker) queryStreamer(channelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	helixClient, err := helix.NewClient(&helix.Options{
 		ClientID:     string(c.Cfg.ClientID),
 		ClientSecret: string(c.Cfg.ClientSecret),
@@ -287,8 +295,8 @@ func (*TwitchChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          false,
 		SupportsQueryFixedListOnlineStreamers: true,
 		SupportsQueryFixedListStatuses:        true,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 		SupportsCLI:                           true,
 		SupportsSubject:                       true,
 	}

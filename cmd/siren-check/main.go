@@ -55,7 +55,7 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "%s is not supported in CLI tools\n", site)
 		return 1
 	}
-	if !caps.SupportsQueryStreamer {
+	if !caps.SupportsQueryReliableStatuses {
 		fmt.Fprintf(os.Stderr, "single check is not supported for %s\n", site)
 		return 1
 	}
@@ -69,7 +69,10 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "invalid model ID")
 		return 1
 	}
-	info, err := checker.QueryStreamer(modelID, checkers.ExtraTimes|checkers.ExtraImages)
+	statuses, err := checker.QueryReliableStatuses(
+		[]string{modelID},
+		checkers.ExtraTimes|checkers.ExtraImages|checkers.ExtraOfflineNotFound)
+	info := statuses[modelID]
 	// The status is valid regardless of the error
 	fmt.Println(info.Status)
 	if info.ImageURL != "" {
@@ -95,7 +98,7 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
-	if !caps.SupportsQueryStreamerTimes {
+	if !caps.SupportsExtraTimes {
 		return 0
 	}
 	switch info.Status {

@@ -1342,7 +1342,7 @@ func (w *worker) addStreamer(m receivedMessage, nickname string, referral bool) 
 	streamer := w.db.MaybeStreamer(nickname)
 	if streamer == nil {
 		caps := w.checker.Capabilities()
-		if !caps.SupportsQueryStreamer && !caps.SupportsQueryFixedListStatuses {
+		if !caps.SupportsQueryReliableStatuses && !caps.SupportsQueryFixedListStatuses {
 			w.replyTrMarkup(m, db.PriorityHigh, false, w.tr[m.endpoint].AddError,
 				tplData{"streamer": nickname}, w.searchKeyboard(m.endpoint, m.chatID, nickname))
 			return nil
@@ -3559,7 +3559,7 @@ func (w *worker) pushOnlineRequest() {
 		}
 	} else {
 		var poll []string
-		if caps.SupportsQueryStreamer {
+		if caps.SupportsQueryReliableStatuses {
 			poll = w.db.StreamersToPoll()
 		}
 		request = &cmdlib.OnlineListRequest{
@@ -3584,7 +3584,7 @@ func (w *worker) pushExistenceRequest(streamers map[string]bool) error {
 			lerr("%v", err)
 		}
 		return err
-	case caps.SupportsQueryStreamer:
+	case caps.SupportsQueryReliableStatuses:
 		for name := range streamers {
 			err := w.checker.PushStatusRequest(&cmdlib.SingleStatusRequest{
 				ResultsCh: w.existenceListResults,
@@ -4503,7 +4503,7 @@ func (w *worker) handleSearchRequest(req searchRequest) {
 
 func (w *worker) queryUnconfirmedSubs() {
 	caps := w.checker.Capabilities()
-	if !caps.SupportsQueryStreamer && !caps.SupportsQueryFixedListStatuses {
+	if !caps.SupportsQueryReliableStatuses && !caps.SupportsQueryFixedListStatuses {
 		return
 	}
 	unconfirmed := w.db.UnconfirmedSubs()

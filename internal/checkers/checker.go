@@ -3,6 +3,7 @@ package checkers
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"regexp"
 	"time"
@@ -72,8 +73,8 @@ type Capabilities struct {
 	SupportsQueryOnlineStreamers          bool
 	SupportsQueryFixedListOnlineStreamers bool
 	SupportsQueryFixedListStatuses        bool
-	SupportsQueryStreamer                 bool
-	SupportsQueryStreamerTimes            bool
+	SupportsQueryReliableStatuses         bool
+	SupportsExtraTimes                    bool
 	SupportsCLI                           bool // true when the checker fits standalone CLI tools.
 	SupportsSubject                       bool // true when room subjects are surfaced.
 	SupportsCustomAffiliateLink           bool // true when a chat can set its own affiliate link.
@@ -91,23 +92,27 @@ func (c Capabilities) UsesFixedListOnline() bool {
 	panic("checker capabilities: at least one of QueryOnlineStreamers / QueryFixedListOnlineStreamers must be true")
 }
 
-// Extras selects the optional fields QueryStreamer fills, some at the cost of an extra request.
+// Extras selects what QueryReliableStatuses finds out beyond whether a streamer is online,
+// some at the cost of an extra request.
 type Extras uint
 
 // Extras values
 const (
-	NoExtras   Extras = 0
 	ExtraTimes Extras = 1
 	// ExtraImages asks for an online streamer's images where they take another request
 	ExtraImages Extras = 2
+	// ExtraOfflineNotFound tells offline from not found where that takes another request,
+	// else both come back as offline|not found
+	ExtraOfflineNotFound Extras = 4
 )
 
 // Checker is the interface for a per-site checker.
 // Init must be called before any Query* method;
 // Site() and Capabilities() work on an uninitialised checker.
 type Checker interface {
-	// An error means only an extra failed: the status is still valid
-	QueryStreamer(nickname string, extras Extras) (cmdlib.StreamerInfoWithStatus, error)
+	// QueryReliableStatuses returns the streamers' statuses without relying on the online list.
+	// An error means only an extra failed: the statuses are still valid.
+	QueryReliableStatuses(nicknames []string, extras Extras) (map[string]cmdlib.StreamerInfoWithStatus, error)
 	QueryOnlineStreamers() (map[string]cmdlib.StreamerInfo, error)
 	QueryFixedListOnlineStreamers(streamers []string, checkMode cmdlib.CheckMode) (map[string]cmdlib.StreamerInfo, error)
 	QueryFixedListStatuses(streamers []string, checkMode cmdlib.CheckMode) (map[string]cmdlib.StreamerInfoWithStatus, error)
@@ -214,6 +219,68 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+// queryStreamersOneByOne queries each streamer's status with queryStreamer, interval apart
+func queryStreamersOneByOne(
+	nicknames []string,
+	extras Extras,
+	interval time.Duration,
+	queryStreamer func(nickname string, extras Extras) (cmdlib.StreamerInfoWithStatus, error),
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	statuses := make(map[string]cmdlib.StreamerInfoWithStatus, len(nicknames))
+	var errs []error
+	for i, nickname := range nicknames {
+		if i > 0 {
+			time.Sleep(interval)
+		}
+		info, err := queryStreamer(nickname, extras)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		statuses[nickname] = info
+	}
+	return statuses, errors.Join(errs...)
+}
+
+// queryPolledStreamers queries the polled streamers missing from online.
+// It returns the online ones and those it failed to query, or false when ctx is cancelled.
+func queryPolledStreamers(
+	ctx context.Context,
+	checker Checker,
+	poll []string,
+	online map[string]cmdlib.StreamerInfo,
+) (map[string]cmdlib.StreamerInfo, []string, bool) {
+	var missing []string
+	for _, nickname := range poll {
+		if _, inBulk := online[nickname]; !inBulk {
+			missing = append(missing, nickname)
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil, true
+	}
+	if !sleepCtx(ctx, checker.Config().MinRequestInterval()) {
+		return nil, nil, false
+	}
+	statuses, err := checker.QueryReliableStatuses(missing, ExtraImages|ExtraOfflineNotFound)
+	if ctx.Err() != nil {
+		return nil, nil, false
+	}
+	if err != nil {
+		cmdlib.Lerr("%v", err)
+	}
+	polledOnline := map[string]cmdlib.StreamerInfo{}
+	var failed []string
+	for _, nickname := range missing {
+		switch info := statuses[nickname]; info.Status {
+		case cmdlib.StatusUnknown:
+			failed = append(failed, nickname)
+		case cmdlib.StatusOnline:
+			polledOnline[nickname] = info.StreamerInfo
+		}
+	}
+	return polledOnline, failed, true
+}
+
 // StartCheckerDaemon starts a checker daemon.
 // The goroutine exits when ctx is cancelled.
 func StartCheckerDaemon(ctx context.Context, checker Checker) {
@@ -241,26 +308,11 @@ func StartCheckerDaemon(ctx context.Context, checker Checker) {
 					break
 				}
 				delete(onlineStreamers, "")
-				var pollErrors []string
-				for _, nickname := range req.Poll {
-					if _, inBulk := onlineStreamers[nickname]; inBulk {
-						continue
-					}
-					if !sleepCtx(ctx, interval) {
-						return
-					}
-					info, err := checker.QueryStreamer(nickname, ExtraImages)
-					if err != nil {
-						cmdlib.Lerr("%v", err)
-					}
-					if info.Status == cmdlib.StatusUnknown {
-						pollErrors = append(pollErrors, nickname)
-						continue
-					}
-					if info.Status == cmdlib.StatusOnline {
-						onlineStreamers[nickname] = info.StreamerInfo
-					}
+				polledOnline, pollErrors, ok := queryPolledStreamers(ctx, checker, req.Poll, onlineStreamers)
+				if !ok {
+					return
 				}
+				maps.Copy(onlineStreamers, polledOnline)
 				elapsed := time.Since(start)
 				cmdlib.Ldbg("got statuses: %d", len(onlineStreamers))
 				result := cmdlib.NewOnlineListResults(onlineStreamers, elapsed)
@@ -302,10 +354,11 @@ func StartCheckerDaemon(ctx context.Context, checker Checker) {
 				cmdlib.Ldbg("got statuses: upstream = %d, returned = %d", len(streamers), len(filtered))
 				req.ResultsCh <- cmdlib.NewExistenceListResults(filtered, elapsed)
 			case *cmdlib.SingleStatusRequest:
-				info, err := checker.QueryStreamer(req.Streamer, NoExtras)
+				statuses, err := checker.QueryReliableStatuses([]string{req.Streamer}, ExtraOfflineNotFound)
 				if err != nil {
 					cmdlib.Lerr("%v", err)
 				}
+				info := statuses[req.Streamer]
 				elapsed := time.Since(start)
 				cmdlib.Ldbg("got status: %s = %s", req.Streamer, info.Status)
 				req.ResultsCh <- cmdlib.NewExistenceListResults(

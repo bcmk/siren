@@ -38,8 +38,16 @@ func (c *RandomChecker) Init(checkerCfgPath string) error {
 
 var _ Checker = &RandomChecker{}
 
-// QueryStreamer mimics checker
-func (c *RandomChecker) QueryStreamer(_ string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each streamer's status
+func (c *RandomChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer mimics checker
+func (c *RandomChecker) queryStreamer(_ string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	return cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusOnline}, nil
 }
 
@@ -80,7 +88,7 @@ func (*RandomChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          true,
 		SupportsQueryFixedListOnlineStreamers: false,
 		SupportsQueryFixedListStatuses:        false,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 	}
 }

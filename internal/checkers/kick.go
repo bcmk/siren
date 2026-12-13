@@ -247,8 +247,16 @@ func kickProfileImageURL(picture string) string {
 	return picture
 }
 
-// QueryStreamer checks Kick channel status
-func (c *KickChecker) QueryStreamer(channelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each channel's status
+func (c *KickChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks Kick channel status
+func (c *KickChecker) queryStreamer(channelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	token, err := c.requestAccessToken(c.Client)
 	if err != nil {
 		cmdlib.Lerr("%v", err)
@@ -353,8 +361,8 @@ func (*KickChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          false,
 		SupportsQueryFixedListOnlineStreamers: true,
 		SupportsQueryFixedListStatuses:        true,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 		SupportsCLI:                           true,
 		SupportsSubject:                       true,
 	}

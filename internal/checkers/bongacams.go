@@ -102,8 +102,16 @@ func (c *BongaCamsChecker) queryProfileImage(modelID string) string {
 	return bongacamsProfileImage(parsed.PerformerData.AvatarURL)
 }
 
-// QueryStreamer checks BongaCams model status
-func (c *BongaCamsChecker) QueryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each model's status
+func (c *BongaCamsChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks BongaCams model status
+func (c *BongaCamsChecker) queryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	code := c.QueryStatusCode(fmt.Sprintf("https://en.bongacams.com/%s", modelID), c.Cfg.Headers)
 	switch code {
 	case 200:
@@ -166,8 +174,8 @@ func (*BongaCamsChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          true,
 		SupportsQueryFixedListOnlineStreamers: false,
 		SupportsQueryFixedListStatuses:        false,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 		SupportsCLI:                           true,
 		SupportsSubject:                       true,
 		SupportsCustomAffiliateLink:           true,

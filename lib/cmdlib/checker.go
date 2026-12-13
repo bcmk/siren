@@ -21,7 +21,7 @@ type CheckerResults interface {
 }
 
 // OnlineListRequest requests statuses for all online streamers.
-// Names in Poll fall back to QueryStreamer when not in the bulk result.
+// Names in Poll not in the bulk result fall back to QueryReliableStatuses.
 type OnlineListRequest struct {
 	Poll      []string
 	ResultsCh chan<- CheckerResults
@@ -135,8 +135,8 @@ type FixedListStatusRequest struct {
 
 func (r *FixedListStatusRequest) isStatusRequest() {}
 
-// SingleStatusRequest is FixedListStatusRequest dispatched via QueryStreamer
-// for one streamer; used when the checker has no batched surface.
+// SingleStatusRequest is a FixedListStatusRequest for one streamer,
+// dispatched via QueryReliableStatuses when the checker has no QueryFixedListStatuses.
 type SingleStatusRequest struct {
 	Streamer  string
 	ResultsCh chan<- *ExistenceListResults
@@ -244,7 +244,7 @@ func OnlineListLine(nickname string, info StreamerInfo) string {
 }
 
 // StreamerInfoWithStatus is StreamerInfo plus a StatusKind verdict
-// and the times that only QueryStreamer with ExtraTimes fills.
+// and the times that only QueryReliableStatuses with ExtraTimes fills.
 type StreamerInfoWithStatus struct {
 	StreamerInfo
 	Status StatusKind `json:"status"`

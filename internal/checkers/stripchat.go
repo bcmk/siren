@@ -142,11 +142,23 @@ func stripchatImageURL(id int64) string {
 	return fmt.Sprintf("https://img.doppiocdn.com/thumbs/%d/%d", time.Now().Unix(), id)
 }
 
-// QueryStreamer checks Stripchat model status
-func (c *StripchatChecker) QueryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each streamer's status
+func (c *StripchatChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks Stripchat model status
+func (c *StripchatChecker) queryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	// Look up the model's ID, then its status among live models
 	unknown := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusUnknown}
 	notFound := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusNotFound}
+	offlineOrNotFound := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusOffline | cmdlib.StatusNotFound}
+	if extras&ExtraOfflineNotFound == 0 {
+		notFound = offlineOrNotFound
+	}
 
 	endpoint := "https://stripchat.com/api/front/users/user-ids/" + url.PathEscape(modelID)
 	resp, buf, err := cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
@@ -226,6 +238,9 @@ func (c *StripchatChecker) QueryStreamer(modelID string, extras Extras) (cmdlib.
 		}
 	}
 	// Offline and idle models are missing from the statuses, as are deleted ones
+	if extras&ExtraOfflineNotFound == 0 {
+		return offlineOrNotFound, nil
+	}
 	time.Sleep(c.Cfg.MinRequestInterval())
 	endpoint = fmt.Sprintf("https://stripchat.com/api/front/v2/users/%d", user.ID)
 	resp, buf, err = cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
@@ -432,8 +447,8 @@ func (*StripchatChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          true,
 		SupportsQueryFixedListOnlineStreamers: false,
 		SupportsQueryFixedListStatuses:        false,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            true,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    true,
 		SupportsCLI:                           true,
 		SupportsCustomAffiliateLink:           true,
 	}

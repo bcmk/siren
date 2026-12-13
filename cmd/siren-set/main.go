@@ -111,7 +111,7 @@ func parseChange(site, command, nickname, value string) (change, error) {
 	switch command {
 	case "poll":
 		caps := checker.Capabilities()
-		if caps.UsesFixedListOnline() || !caps.SupportsQueryStreamer {
+		if caps.UsesFixedListOnline() || !caps.SupportsQueryReliableStatuses {
 			return nil, errors.New("checker does not support per-streamer polling")
 		}
 		return func(d database) bool { return d.SetPoll(nickname, on) }, nil

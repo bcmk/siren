@@ -151,8 +151,16 @@ func streamateShowKind(m performerResponse) cmdlib.ShowKind {
 	return cmdlib.ShowUnknown
 }
 
-// QueryStreamer checks Streamate model status
-func (c *StreamateChecker) QueryStreamer(modelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
+// QueryReliableStatuses queries each model's status
+func (c *StreamateChecker) QueryReliableStatuses(
+	nicknames []string,
+	extras Extras,
+) (map[string]cmdlib.StreamerInfoWithStatus, error) {
+	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
+}
+
+// queryStreamer checks Streamate model status
+func (c *StreamateChecker) queryStreamer(modelID string, _ Extras) (cmdlib.StreamerInfoWithStatus, error) {
 	reqData := streamateRequest{
 		Options: optionsRequest{MaxResults: 1},
 		AvailablePerformers: availablePerformersRequest{
@@ -290,8 +298,8 @@ func (*StreamateChecker) Capabilities() Capabilities {
 		SupportsQueryOnlineStreamers:          true,
 		SupportsQueryFixedListOnlineStreamers: false,
 		SupportsQueryFixedListStatuses:        false,
-		SupportsQueryStreamer:                 true,
-		SupportsQueryStreamerTimes:            false,
+		SupportsQueryReliableStatuses:         true,
+		SupportsExtraTimes:                    false,
 		SupportsCLI:                           true,
 	}
 }
