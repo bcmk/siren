@@ -293,8 +293,8 @@ func TestOnlineListCheckerPollsAdditionalStreamers(t *testing.T) {
 			}
 			// A polled streamer found online shows its images
 			for _, extras := range checker.queriedExtras {
-				if extras != ExtraImages|ExtraOfflineNotFound {
-					t.Errorf("a query asked for extras %d, want %d", extras, ExtraImages|ExtraOfflineNotFound)
+				if extras != ExtraImages {
+					t.Errorf("a query asked for extras %d, want %d", extras, ExtraImages)
 				}
 			}
 		})

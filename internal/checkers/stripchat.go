@@ -1,6 +1,7 @@
 package checkers
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,7 +42,22 @@ func (c *StripchatCheckerConfig) validate() error {
 // StripchatChecker implements a checker for Stripchat
 type StripchatChecker struct {
 	BaseChecker[*StripchatCheckerConfig]
+	// ids caches the models' IDs by nickname
+	ids map[string]stripchatCachedID
 }
+
+// stripchatCachedID is the ID of the model with a nickname, or that there is none
+type stripchatCachedID struct {
+	id      int64
+	found   bool
+	expires time.Time
+	// lastAccess is when a query last accessed the ID
+	lastAccess time.Time
+}
+
+// stripchatIDTTL is how long a cached ID serves before it is due for a lookup,
+// which checks it for a rename
+const stripchatIDTTL = time.Hour
 
 var _ Checker = &StripchatChecker{}
 
@@ -70,6 +86,7 @@ func (c *StripchatChecker) Init(checkerCfgPath string) error {
 		return err
 	}
 	c.BaseChecker = NewBaseChecker(cfg)
+	c.ids = map[string]stripchatCachedID{}
 	return nil
 }
 
@@ -117,12 +134,14 @@ type stripchatCamResponse struct {
 	} `json:"user"`
 }
 
+type stripchatStatus struct {
+	ID              int64  `json:"id"`
+	Status          string `json:"status"`
+	StatusChangedAt string `json:"statusChangedAt"`
+}
+
 type stripchatStatusesResponse struct {
-	Statuses []struct {
-		ID              int64  `json:"id"`
-		Status          string `json:"status"`
-		StatusChangedAt string `json:"statusChangedAt"`
-	} `json:"statuses"`
+	Statuses []stripchatStatus `json:"statuses"`
 }
 
 func stripchatShowKind(status string) cmdlib.ShowKind {
@@ -142,133 +161,176 @@ func stripchatImageURL(id int64) string {
 	return fmt.Sprintf("https://img.doppiocdn.com/thumbs/%d/%d", time.Now().Unix(), id)
 }
 
-// QueryReliableStatuses queries each streamer's status
+// QueryReliableStatuses looks up the models' IDs,
+// then asks get-statuses about all of them in one request
 func (c *StripchatChecker) QueryReliableStatuses(
 	nicknames []string,
 	extras Extras,
 ) (map[string]cmdlib.StreamerInfoWithStatus, error) {
-	return queryStreamersOneByOne(nicknames, extras, c.Cfg.MinRequestInterval(), c.queryStreamer)
-}
-
-// queryStreamer checks Stripchat model status
-func (c *StripchatChecker) queryStreamer(modelID string, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
-	// Look up the model's ID, then its status among live models
+	requested := false
+	// min_request_interval_ms paces each request, not just each status query
+	pace := func() {
+		if requested {
+			time.Sleep(c.Cfg.MinRequestInterval())
+		}
+		requested = true
+	}
 	unknown := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusUnknown}
 	notFound := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusNotFound}
-	offlineOrNotFound := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusOffline | cmdlib.StatusNotFound}
 	if extras&ExtraOfflineNotFound == 0 {
-		notFound = offlineOrNotFound
+		notFound.Status = cmdlib.StatusOffline | cmdlib.StatusNotFound
 	}
-
-	endpoint := "https://stripchat.com/api/front/users/user-ids/" + url.PathEscape(modelID)
-	resp, buf, err := cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
-	if err != nil {
-		cmdlib.Lerr("cannot query status: model = %s, url = %s, %v", modelID, endpoint, err)
-		return unknown, nil
-	}
-	cmdlib.Ldbg("query status: url = %s, status = %d", endpoint, resp.StatusCode)
-	switch resp.StatusCode {
-	case 404:
-		return notFound, nil
-	case 200:
-	default:
-		cmdlib.Lerr("unexpected query status: model = %s, url = %s, status = %d", modelID, endpoint, resp.StatusCode)
-		return unknown, nil
-	}
-	user := &stripchatUserIDResponse{}
-	if err := json.Unmarshal(buf.Bytes(), user); err != nil {
-		cmdlib.Lerr("cannot parse response: model = %s, url = %s, %v", modelID, endpoint, err)
-		cmdlib.Ldbg("response: %s", buf.String())
-		return unknown, nil
-	}
-	// An old nickname of a renamed model resolves to the renamed account
-	if user.NewUsername != "" {
-		return notFound, nil
-	}
-
-	// min_request_interval_ms paces each request, not just each status query
-	time.Sleep(c.Cfg.MinRequestInterval())
-	endpoint = "https://stripchat.com/api/front/models/get-statuses"
-	req, err := http.NewRequest("POST", endpoint, strings.NewReader(fmt.Sprintf(`{"ids":[%d]}`, user.ID)))
-	cmdlib.CheckErr(err)
-	for _, h := range c.Cfg.Headers {
-		req.Header.Set(h[0], h[1])
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, buf, err = cmdlib.OnlineRequest(req, c.Client)
-	if err != nil {
-		cmdlib.Lerr("cannot query status: model = %s, url = %s, %v", modelID, endpoint, err)
-		return unknown, nil
-	}
-	cmdlib.Ldbg("query status: url = %s, status = %d", endpoint, resp.StatusCode)
-	if resp.StatusCode != 200 {
-		cmdlib.Lerr("unexpected query status: model = %s, url = %s, status = %d", modelID, endpoint, resp.StatusCode)
-		return unknown, nil
-	}
-	statuses := &stripchatStatusesResponse{}
-	if err := json.Unmarshal(buf.Bytes(), statuses); err != nil {
-		cmdlib.Lerr("cannot parse response: model = %s, url = %s, %v", modelID, endpoint, err)
-		cmdlib.Ldbg("response: %s", buf.String())
-		return unknown, nil
-	}
-	for _, s := range statuses.Statuses {
-		if s.ID == user.ID {
-			online := cmdlib.StreamerInfoWithStatus{
-				StreamerInfo: cmdlib.StreamerInfo{
-					ImageURL: stripchatImageURL(user.ID),
-					ShowKind: stripchatShowKind(s.Status),
-				},
-				Status: cmdlib.StatusOnline,
-			}
-			if extras&ExtraTimes != 0 && s.StatusChangedAt != "" {
-				since, err := time.Parse(time.RFC3339, s.StatusChangedAt)
-				if err != nil {
-					return online, fmt.Errorf(
-						"cannot parse the show kind's start: statusChangedAt = %q, %v",
-						s.StatusChangedAt,
-						err)
-				}
-				// A public-private switch resets statusChangedAt, so it is not when the model went online
-				online.ShowKindSince = &since
-			}
-			if extras&ExtraImages != 0 {
-				online.ProfileImageURL = c.queryProfileImage(modelID)
-			}
-			return online, nil
+	ids := c.modelIDs(nicknames, pace)
+	statuses := make(map[string]cmdlib.StreamerInfoWithStatus, len(nicknames))
+	var found []int64
+	for _, nickname := range nicknames {
+		id, ok := ids[nickname]
+		switch {
+		case !ok:
+			statuses[nickname] = unknown
+		case !id.found:
+			statuses[nickname] = notFound
+		default:
+			found = append(found, id.id)
 		}
 	}
-	// Offline and idle models are missing from the statuses, as are deleted ones
-	if extras&ExtraOfflineNotFound == 0 {
-		return offlineOrNotFound, nil
+	if len(found) == 0 {
+		return statuses, nil
 	}
-	time.Sleep(c.Cfg.MinRequestInterval())
-	endpoint = fmt.Sprintf("https://stripchat.com/api/front/v2/users/%d", user.ID)
-	resp, buf, err = cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
+	pace()
+	listed, err := c.queryStatuses(found)
 	if err != nil {
-		cmdlib.Lerr("cannot query status: model = %s, url = %s, %v", modelID, endpoint, err)
-		return unknown, nil
+		cmdlib.Lerr("%v", err)
 	}
-	cmdlib.Ldbg("query status: url = %s, status = %d", endpoint, resp.StatusCode)
-	switch resp.StatusCode {
-	case 404:
-		return notFound, nil
-	case 200:
-	default:
-		cmdlib.Lerr("unexpected query status: model = %s, url = %s, status = %d", modelID, endpoint, resp.StatusCode)
-		return unknown, nil
+	listedByID := map[int64]stripchatStatus{}
+	if listed != nil {
+		for _, s := range listed.Statuses {
+			listedByID[s.ID] = s
+		}
 	}
-	profile := &stripchatUserResponse{}
-	if err := json.Unmarshal(buf.Bytes(), profile); err != nil {
-		cmdlib.Lerr("cannot parse response: model = %s, url = %s, %v", modelID, endpoint, err)
-		cmdlib.Ldbg("response: %s", buf.String())
-		return unknown, nil
+	var errs []error
+	var online []string
+	for _, nickname := range nicknames {
+		id, ok := ids[nickname]
+		if !ok || !id.found {
+			continue
+		}
+		var info cmdlib.StreamerInfoWithStatus
+		var err error
+		switch s, ok := listedByID[id.id]; {
+		case listed == nil:
+			info = unknown
+		case ok:
+			info, err = stripchatOnlineStatus(s, extras)
+			online = append(online, nickname)
+		default:
+			info, err = c.offlineStatus(nickname, id.id, extras, pace)
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+		statuses[nickname] = info
 	}
-	if !profile.Item.IsModel || profile.Item.IsDeleted || profile.Item.IsBlocked {
-		return notFound, nil
+	if extras&ExtraImages != 0 && len(online) > 0 {
+		pace()
+		images := c.queryProfileImages(online)
+		for _, nickname := range online {
+			info := statuses[nickname]
+			info.ProfileImageURL = images[nickname]
+			statuses[nickname] = info
+		}
+	}
+	return statuses, errors.Join(errs...)
+}
+
+// modelIDs returns the models' IDs by nickname, leaving out the uncached ones it failed to look up.
+// It looks up the nicknames it has not cached and the one whose ID expired first.
+func (c *StripchatChecker) modelIDs(nicknames []string, pace func()) map[string]stripchatCachedID {
+	now := time.Now()
+	// Looking up one expired ID per query spreads the lookups; the others serve until their turn
+	refresh := ""
+	for _, nickname := range nicknames {
+		cached, ok := c.ids[nickname]
+		if ok && !now.Before(cached.expires) && (refresh == "" || cached.expires.Before(c.ids[refresh].expires)) {
+			refresh = nickname
+		}
+	}
+	ids := make(map[string]stripchatCachedID, len(nicknames))
+	for _, nickname := range nicknames {
+		cached, ok := c.ids[nickname]
+		if !ok || nickname == refresh {
+			pace()
+			id, found, err := c.queryModelID(nickname)
+			switch {
+			case err == nil:
+				cached = stripchatCachedID{id: id, found: found, expires: now.Add(stripchatIDTTL)}
+			case ok:
+				cmdlib.Lerr("%v", err)
+				// A failed refresh leaves the expired ID cached, due after the other expired ones
+				cached.expires = now
+			default:
+				cmdlib.Lerr("%v", err)
+				continue
+			}
+		}
+		cached.lastAccess = now
+		c.ids[nickname] = cached
+		ids[nickname] = cached
+	}
+	// Evict the IDs not accessed for a TTL
+	maps.DeleteFunc(c.ids, func(_ string, id stripchatCachedID) bool {
+		return !now.Before(id.lastAccess.Add(stripchatIDTTL))
+	})
+	return ids
+}
+
+// stripchatOnlineStatus is the status of a model that get-statuses lists
+func stripchatOnlineStatus(s stripchatStatus, extras Extras) (cmdlib.StreamerInfoWithStatus, error) {
+	online := cmdlib.StreamerInfoWithStatus{
+		StreamerInfo: cmdlib.StreamerInfo{
+			ImageURL: stripchatImageURL(s.ID),
+			ShowKind: stripchatShowKind(s.Status),
+		},
+		Status: cmdlib.StatusOnline,
+	}
+	if extras&ExtraTimes == 0 || s.StatusChangedAt == "" {
+		return online, nil
+	}
+	since, err := time.Parse(time.RFC3339, s.StatusChangedAt)
+	if err != nil {
+		return online, fmt.Errorf(
+			"cannot parse the show kind's start: statusChangedAt = %q, %v",
+			s.StatusChangedAt,
+			err)
+	}
+	// A public-private switch resets statusChangedAt, so it is not when the model went online
+	online.ShowKindSince = &since
+	return online, nil
+}
+
+// offlineStatus is the status of a model missing from get-statuses: offline, idle or deleted
+func (c *StripchatChecker) offlineStatus(
+	nickname string,
+	id int64,
+	extras Extras,
+	pace func(),
+) (cmdlib.StreamerInfoWithStatus, error) {
+	if extras&ExtraOfflineNotFound == 0 {
+		return cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusOffline | cmdlib.StatusNotFound}, nil
+	}
+	pace()
+	exists, err := c.queryModelExists(id)
+	if err != nil {
+		cmdlib.Lerr("cannot query status: model = %s, %v", nickname, err)
+		return cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusUnknown}, nil
+	}
+	if !exists {
+		return cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusNotFound}, nil
 	}
 	offline := cmdlib.StreamerInfoWithStatus{Status: cmdlib.StatusOffline}
 	if extras&ExtraTimes != 0 {
-		end, err := c.queryWentOfflineAt(user.ID)
+		pace()
+		end, err := c.queryWentOfflineAt(id)
 		if err != nil {
 			return offline, err
 		}
@@ -277,9 +339,92 @@ func (c *StripchatChecker) queryStreamer(modelID string, extras Extras) (cmdlib.
 	return offline, nil
 }
 
+// queryModelID looks up the ID of the model with the nickname, not found when there is none
+func (c *StripchatChecker) queryModelID(nickname string) (id int64, found bool, err error) {
+	endpoint := "https://stripchat.com/api/front/users/user-ids/" + url.PathEscape(nickname)
+	resp, buf, err := cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
+	if err != nil {
+		return 0, false, fmt.Errorf("cannot query status: model = %s, url = %s, %v", nickname, endpoint, err)
+	}
+	cmdlib.Ldbg("query status: url = %s, status = %d", endpoint, resp.StatusCode)
+	switch resp.StatusCode {
+	case 404:
+		return 0, false, nil
+	case 200:
+	default:
+		return 0, false, fmt.Errorf(
+			"unexpected query status: model = %s, url = %s, status = %d",
+			nickname,
+			endpoint,
+			resp.StatusCode)
+	}
+	user := &stripchatUserIDResponse{}
+	if err := json.Unmarshal(buf.Bytes(), user); err != nil {
+		cmdlib.Ldbg("response: %s", buf.String())
+		return 0, false, fmt.Errorf("cannot parse response: model = %s, url = %s, %v", nickname, endpoint, err)
+	}
+	// An old nickname of a renamed model resolves to the renamed account
+	if user.NewUsername != "" {
+		return 0, false, nil
+	}
+	return user.ID, true, nil
+}
+
+// queryStatuses asks get-statuses about the models, which lists the online ones alone
+func (c *StripchatChecker) queryStatuses(ids []int64) (*stripchatStatusesResponse, error) {
+	endpoint := "https://stripchat.com/api/front/models/get-statuses"
+	body, err := json.Marshal(struct {
+		IDs []int64 `json:"ids"`
+	}{ids})
+	cmdlib.CheckErr(err)
+	req, err := http.NewRequest("POST", endpoint, bytes.NewReader(body))
+	cmdlib.CheckErr(err)
+	for _, h := range c.Cfg.Headers {
+		req.Header.Set(h[0], h[1])
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, buf, err := cmdlib.OnlineRequest(req, c.Client)
+	if err != nil {
+		return nil, fmt.Errorf("cannot query statuses: url = %s, %v", endpoint, err)
+	}
+	cmdlib.Ldbg("query status: url = %s, status = %d", endpoint, resp.StatusCode)
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("unexpected query status: url = %s, status = %d", endpoint, resp.StatusCode)
+	}
+	statuses := &stripchatStatusesResponse{}
+	if err := json.Unmarshal(buf.Bytes(), statuses); err != nil {
+		cmdlib.Ldbg("response: %s", buf.String())
+		return nil, fmt.Errorf("cannot parse response: url = %s, %v", endpoint, err)
+	}
+	return statuses, nil
+}
+
+// queryModelExists asks the users endpoint whether the account is a model,
+// neither deleted nor blocked
+func (c *StripchatChecker) queryModelExists(id int64) (bool, error) {
+	endpoint := fmt.Sprintf("https://stripchat.com/api/front/v2/users/%d", id)
+	resp, buf, err := cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
+	if err != nil {
+		return false, fmt.Errorf("cannot query the user: url = %s, %v", endpoint, err)
+	}
+	cmdlib.Ldbg("query status: url = %s, status = %d", endpoint, resp.StatusCode)
+	switch resp.StatusCode {
+	case 404:
+		return false, nil
+	case 200:
+	default:
+		return false, fmt.Errorf("unexpected query status: url = %s, status = %d", endpoint, resp.StatusCode)
+	}
+	profile := &stripchatUserResponse{}
+	if err := json.Unmarshal(buf.Bytes(), profile); err != nil {
+		cmdlib.Ldbg("response: %s", buf.String())
+		return false, fmt.Errorf("cannot parse response: url = %s, %v", endpoint, err)
+	}
+	return profile.Item.IsModel && !profile.Item.IsDeleted && !profile.Item.IsBlocked, nil
+}
+
 // queryWentOfflineAt queries the model's cam for when its last stream ended
 func (c *StripchatChecker) queryWentOfflineAt(id int64) (*time.Time, error) {
-	time.Sleep(c.Cfg.MinRequestInterval())
 	endpoint := fmt.Sprintf("https://stripchat.com/api/front/v2/models/%d/cam", id)
 	resp, buf, err := cmdlib.OnlineQuery(endpoint, c.Client, c.Cfg.Headers)
 	if err != nil {
@@ -352,21 +497,18 @@ func (c *StripchatChecker) checkOnlyOnline() (map[string]cmdlib.StreamerInfo, er
 	return streamers, nil
 }
 
-// queryProfileImage looks up an online model's profile image in the models endpoint, empty for none
-func (c *StripchatChecker) queryProfileImage(modelID string) string {
-	// min_request_interval_ms paces each request, not just each status query
-	time.Sleep(c.Cfg.MinRequestInterval())
-	models, err := c.queryModels(c.Cfg.UsersOnlineEndpoint, []string{modelID})
+// queryProfileImages looks up online models' profile images in the models endpoint, by nickname
+func (c *StripchatChecker) queryProfileImages(nicknames []string) map[string]string {
+	models, err := c.queryModels(c.Cfg.UsersOnlineEndpoint, nicknames)
 	if err != nil {
-		cmdlib.Lerr("cannot query the profile image: model = %s, %v", modelID, err)
-		return ""
+		cmdlib.Lerr("cannot query the profile images: models = %v, %v", nicknames, err)
+		return nil
 	}
+	images := map[string]string{}
 	for _, m := range models {
-		if strings.EqualFold(m.Username, modelID) {
-			return m.PreviewURL
-		}
+		images[strings.ToLower(m.Username)] = m.PreviewURL
 	}
-	return ""
+	return images
 }
 
 // queryModels asks the models endpoint about the online models of the given nicknames

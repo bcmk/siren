@@ -261,7 +261,7 @@ func queryPolledStreamers(
 	if !sleepCtx(ctx, checker.Config().MinRequestInterval()) {
 		return nil, nil, false
 	}
-	statuses, err := checker.QueryReliableStatuses(missing, ExtraImages|ExtraOfflineNotFound)
+	statuses, err := checker.QueryReliableStatuses(missing, ExtraImages)
 	if ctx.Err() != nil {
 		return nil, nil, false
 	}
