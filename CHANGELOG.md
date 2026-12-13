@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## v8.0.1 — 2026-12-13
+
+### Fixed
+
+- A bot's startup waits `telegram_timeout_seconds` for `getMe`, not the library's 5 s
+
 ## v8.0.0 — 2026-12-13
 
 ### Upgrading
