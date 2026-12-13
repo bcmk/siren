@@ -3,6 +3,26 @@
 All notable changes to this project are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## v8.0.0 — 2026-12-13
+
+### Upgrading
+
+- The module path is `github.com/bcmk/siren/v8`
+- `migrator` reads `admin.json` in place of `migrator.json`: rename the file
+
+### Added
+
+- `siren-set` polls a streamer or turns off their images
+
+### Changed
+
+- A Stripchat poll asks about all polled models in one request and caches their IDs
+- Migration 0110 adds `streamers.hide_images`
+
+### Removed
+
+- `/poll`, which `siren-set` replaces
+
 ## v7.2.0 — 2026-11-17
 
 ### Upgrading
