@@ -56,6 +56,10 @@ const (
 
 	mfcWSOrigin = "https://m.myfreecams.com"
 
+	// www.myfreecams.com sends about 1 KB/s to Go's default user agent.
+	mfcUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+		"(KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+
 	wsReadLimit             = 8 * 1024 * 1024
 	wsKeepAliveEvery        = 15 * time.Second
 	reconnectBackoffInitial = time.Second
@@ -1104,6 +1108,7 @@ type mfcServerConfig struct {
 // when the response would exceed the cap. Defends against runaway upstream
 // responses OOMing the daemon.
 func fetchBounded(req *http.Request, client *http.Client, limit int) ([]byte, error) {
+	req.Header.Set("User-Agent", mfcUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, translateHTTPError(err)
