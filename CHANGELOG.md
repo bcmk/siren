@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## v8.0.2 — 2026-12-20
+
+### Fixed
+
+- `adapter-mfc` sends a Chrome user agent, which MyFreeCams does not throttle
+
 ## v8.0.1 — 2026-12-13
 
 ### Fixed
