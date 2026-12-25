@@ -144,7 +144,6 @@
 - Run `golangci-lint run ./...` before committing
 - Run `scripts/with-test-lock time go test ./...` to ensure changes work.
   Run every `go test` under `scripts/with-test-lock`, so the machine's test runs take turns.
-- Ask before modifying tests — explain what needs changing and why
 - Use table-driven tests with `t.Run` subtests
 - Think about speeding up a test that takes more than 0.5 s, and report it if no idea comes
 - Prefer a test on the mock database to one on a real database
